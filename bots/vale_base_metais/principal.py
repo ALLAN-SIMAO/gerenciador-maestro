@@ -28,11 +28,16 @@ from .mixins.planilhas import PlanilhasMixin
 from .mixins.inteligencia import InteligenciaMixin
 from .mixins.verificacao import VerificacaoMixin
 from .mixins.resposta import RespostaMixin
+from bots.vale.mixins.pesquisa_evento import PesquisaEventoMixin
 
 
 # Os mixins da Vale vêm antes do RespostaMixin (que herda o do Coupa): o que a Vale define vale sobre o do Coupa
 class ValeScraper(Banco_dadosMixin, AutenticacaoMixin, ExtracaoMixin, PlanilhasMixin, InteligenciaMixin,
-                  VerificacaoMixin, RespostaMixin):
+                  VerificacaoMixin, RespostaMixin, PesquisaEventoMixin):
+    PORTAL = 'vale'
+    CANAL_PROGRESSO = 'relatar_progresso_vale'
+    CLIENTES_PESQUISA = ("Vale Base Metals", "Vale")   # Pesquisar evento: procura primeiro na Base Metals
+
     def __init__(self, sio_instance, evento_clique, dict_coordenadas):
         # --- FERRAMENTAS DO MAESTRO ---
         self.sio = sio_instance
@@ -110,5 +115,7 @@ class ValeScraper(Banco_dadosMixin, AutenticacaoMixin, ExtracaoMixin, PlanilhasM
                 self.responder_evento(dados_extras)
             elif modo == "verificar":             # <--- ADICIONE ESTA LINHA
                 self.verificar_eventos()          # <--- E ESTA LINHA AQUI!
+            elif modo == "pesquisar_eventos":   # botão "Pesquisar evento": números já validados no gerenciador
+                self.pesquisar_eventos((dados_extras or {}).get('eventos') or [])
         except Exception as e: 
             logger.error(f" Erro Crítico na Tarefa: {e}")

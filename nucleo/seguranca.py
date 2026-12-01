@@ -98,6 +98,35 @@ def eventos_findes(texto):
     return eventos
 
 
+# Coupa / Vale Base Metals, "Pesquisar evento": números de evento separados por vírgula, ponto e vírgula, espaço ou
+# quebra de linha. Só dígitos: o número entra num XPath e na busca do portal.
+EVENTO_COUPA = re.compile(r'^[0-9]{1,12}$')
+EVENTOS_COUPA_MAX = 30
+SEPARADORES_EVENTOS = re.compile(r'[\s,;]+')
+
+
+def eventos_coupa(texto):
+    """Lista dos números digitados, na ordem e sem repetir. ValueError com a mensagem para a tela."""
+    if isinstance(texto, (list, tuple)):
+        texto = ' '.join(str(t) for t in texto)
+    texto = str(texto or '')
+    if len(texto) > 1000:
+        raise ValueError('Texto grande demais: mande no máximo %d eventos por vez.' % EVENTOS_COUPA_MAX)
+    eventos = []
+    for parte in SEPARADORES_EVENTOS.split(texto):
+        if parte and parte not in eventos:
+            eventos.append(parte)
+    if not eventos:
+        raise ValueError('Digite ao menos um número de evento.')
+    invalidos = [e for e in eventos if not EVENTO_COUPA.fullmatch(e)]
+    if invalidos:
+        mostrar = ', '.join(e[:20] for e in invalidos[:3])
+        raise ValueError(f'Número de evento inválido: {mostrar}. Use só números, separados por vírgula ou espaço.')
+    if len(eventos) > EVENTOS_COUPA_MAX:
+        raise ValueError(f'No máximo {EVENTOS_COUPA_MAX} eventos por vez ({len(eventos)} digitados).')
+    return eventos
+
+
 NOME_IMPRESSORA = re.compile(r'^[\w ._()#,\\-]{1,100}$')   # sem aspas nem símbolos de linha de comando
 
 

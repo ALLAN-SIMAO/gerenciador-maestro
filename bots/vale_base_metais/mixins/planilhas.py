@@ -31,8 +31,11 @@ class PlanilhasMixin:
         )
 
     # ============================ 6. GERAÇÃO DE WORD / EXCEL ============================
-    def gerar_word(self):
-        if not self.dados_processados_lote: return
+    def gerar_word(self, atualizar_planilha=True):
+        """Gera os Words do lote. Devolve {número do evento: caminho do Word}. atualizar_planilha=False (Pesquisar
+        evento) só gera o Word: não mexe na planilha de controle nem no banco de eventos do robô."""
+        self.words_salvos = {}
+        if not self.dados_processados_lote: return {}
         logger.info("\n GERANDO DOCUMENTOS WORD (Agrupados por Data e Complexidade)...")
         
         # PRE-PROCESSAMENTO: Extrair IA e buscar histórico
@@ -209,10 +212,10 @@ class PlanilhasMixin:
         # --- ATUALIZAR EXCEL E BANCO ---
         todos_para_excel = validos_para_excel + complexos
         sucesso_excel = True
-        if todos_para_excel: 
+        if todos_para_excel and atualizar_planilha:
             sucesso_excel = self.atualizar_excel(todos_para_excel)
         
-        if sucesso_excel:
+        if sucesso_excel and atualizar_planilha:
             for d in self.dados_processados_lote:
                 try:
                     venc_tab = d.get('vencimento_tabela', "")
@@ -228,6 +231,7 @@ class PlanilhasMixin:
             
         self.dados_processados_lote.clear()
         logger.info("✅ Lote de Word finalizado.")
+        return dict(self.words_salvos)
 
     def salvar_doc(self, lista, pasta, prefixo, mensagem_final=None):
         if not lista: return
@@ -332,8 +336,14 @@ class PlanilhasMixin:
             if mensagem_final:
                 mensagem_final(doc)   # ex.: orientação "Itens Dell" no final do arquivo
 
-            doc.save(os.path.join(pasta, nome))
+            caminho = os.path.join(pasta, nome)
+            doc.save(caminho)
             logger.info(f"   Doc Salvo Compactado: {nome}")
+            salvos = getattr(self, 'words_salvos', None)   # gerar_word devolve onde ficou o Word de cada evento
+            if isinstance(salvos, dict):
+                for x in lista:
+                    salvos[str(x['numero_evento'])] = caminho
+            return caminho
         except Exception as e: 
             logger.error(f"Erro no Word: {e}")
 
