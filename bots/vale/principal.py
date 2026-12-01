@@ -57,8 +57,11 @@ from .mixins.pedidos import PedidosMixin
 from .mixins.inteligencia import InteligenciaMixin
 from .mixins.verificacao import VerificacaoMixin
 from .mixins.resposta import RespostaMixin
+from .mixins.pesquisa_evento import PesquisaEventoMixin
 
-class CoupaScraper(UtilitariosMixin, Banco_dadosMixin, PlanilhasMixin, AutenticacaoMixin, ExtracaoMixin, PedidosMixin, InteligenciaMixin, VerificacaoMixin, RespostaMixin):
+class CoupaScraper(UtilitariosMixin, Banco_dadosMixin, PlanilhasMixin, AutenticacaoMixin, ExtracaoMixin, PedidosMixin, InteligenciaMixin, VerificacaoMixin, RespostaMixin, PesquisaEventoMixin):
+    PORTAL = 'coupa'
+
     def __init__(self, sio_instance, evento_clique, dict_coordenadas):
         self.sio = sio_instance
         self.aguardando_clique = evento_clique
@@ -132,7 +135,7 @@ class CoupaScraper(UtilitariosMixin, Banco_dadosMixin, PlanilhasMixin, Autentica
             self.solicitacao_parada = False # Reset before ANY task starts!
             self.motivo_abandono = None
             # 👇 2. FLUXO NORMAL DE TRABALHO 👇
-            if modo not in ["responder", "extrair_pedidos"]:
+            if modo not in ["responder", "extrair_pedidos", "pesquisar_eventos"]:
                 self.navegacao_aquecimento()
 
             if modo == "extrair":
@@ -149,6 +152,9 @@ class CoupaScraper(UtilitariosMixin, Banco_dadosMixin, PlanilhasMixin, Autentica
                     self.responder_evento(dados_extras)
                 else:
                     logger.error("❌ ERRO: O painel mandou responder, mas os dados vieram vazios!")
+
+            elif modo == "pesquisar_eventos":   # botão "Pesquisar evento": números já validados no gerenciador
+                self.pesquisar_eventos((dados_extras or {}).get('eventos') or [])
             else:
                 logger.warning(f"⚠️ Comando ignorado. O robô não sabe o que fazer com o modo: '{modo}'")
                 

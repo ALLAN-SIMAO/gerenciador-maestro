@@ -1100,7 +1100,28 @@ modo_resposta_pronto = False     # Coupa/Vale já parados e desligados: o 'respo
 ciclo_interrompido = None        # portal do ciclo do piloto cortado pelo modo resposta: o piloto refaz ao sair
 _trava_modo_resposta = threading.Lock()
 ESPERA_SALVAR_S = 300            # tempo para o robô terminar o evento atual e gravar antes de fechar à força
-MODOS_BLOQUEADOS_NO_MODO_RESPOSTA = {'ligar_robo', 'extrair', 'verificar', 'extrair_pedidos', 'forcar_troca'}
+MODOS_BLOQUEADOS_NO_MODO_RESPOSTA = {'ligar_robo', 'extrair', 'verificar', 'extrair_pedidos', 'forcar_troca',
+                                     'pesquisar_eventos'}
+NOME_ROBO = {'coupa': 'do Coupa (Vale)', 'vale': 'da Vale Base Metals'}
+
+
+def preparar_pesquisa_eventos(portal, dados):
+    """Botão "Pesquisar evento": (pedido limpo, None) ou (None, motivo da recusa). Os números vêm digitados no
+    navegador: só passam dígitos (seguranca.eventos_coupa). O robô precisa estar ligado e logado, e fora do ciclo
+    do piloto: a pesquisa usa o mesmo navegador e entra na fila de tarefas dele (uma por vez)."""
+    try:
+        numeros = seguranca.eventos_coupa(dados.get('eventos'))
+    except ValueError as e:
+        return None, str(e)
+    bot = globals().get('bot_' + portal)
+    nome = NOME_ROBO.get(portal, portal)
+    if bot is None:
+        return None, f'Ligue o robô {nome} antes de pesquisar eventos.'
+    if not getattr(bot, 'is_ready', False):
+        return None, f'O robô {nome} ainda está entrando no portal. Tente de novo quando ele estiver pronto.'
+    if globals().get('ciclo_em_andamento') == portal:
+        return None, f'O ciclo automático {nome} está rodando. Tente de novo quando ele terminar.'
+    return {'modo': 'pesquisar_eventos', 'portal': portal, 'eventos': numeros}, None
 
 
 def _robo_trabalhando(bot):
@@ -1319,6 +1340,15 @@ def comando_para_robo(dados):
             sio.emit('tarefa_concluida', {'evento': f'Comando {modo}', 'sucesso': False, 'erro': msg, 'portal': portal})
             return
 
+        if modo == 'pesquisar_eventos':
+            dados, recusa = preparar_pesquisa_eventos(portal, dados)
+            if recusa:
+                logger.info(f"{portal}: 'pesquisar_eventos' recusado: {recusa}")
+                sio.emit(f'relatar_progresso_{portal}', {'mensagem': f'⚠️ {recusa}'})
+                sio.emit('tarefa_concluida', {'evento': f'Comando {modo}', 'sucesso': False, 'erro': recusa, 'portal': portal})
+                return
+            sio.emit(f'relatar_progresso_{portal}', {'mensagem': f"🔎 Pesquisa de {len(dados['eventos'])} evento(s) na fila do robô: {', '.join(dados['eventos'])}"})
+
         if modo == 'responder':
             cancelar_timer_inatividade_resposta()   # resposta nova: o robô de resposta não desliga agora
             if not modo_resposta_pronto:
@@ -1369,7 +1399,7 @@ def comando_para_robo(dados):
             threading.Thread(target=forcar_troca, args=(portal,), daemon=True).start()
 
         # ?? INICIA TAREFAS NORMAIS ??
-        elif modo in ['extrair', 'verificar', 'responder', 'extrair_pedidos']:
+        elif modo in ['extrair', 'verificar', 'responder', 'extrair_pedidos', 'pesquisar_eventos']:
             bot_alvo = bot_coupa if portal == 'coupa' else bot_vale
             if modo == 'responder' and bot_alvo is None:
                 bot_alvo = bot_coupa or bot_vale
