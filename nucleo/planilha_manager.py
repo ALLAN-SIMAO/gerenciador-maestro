@@ -356,6 +356,8 @@ class PlanilhaManager:
                     "PRODUTO": "\n\n".join(d_agg),
                     "DATA DE ENTREGA": "\n".join(pra_agg),
                     "NMR DA RFQ": p.get('evento', ''),
+                    # "vendedor" é o nome antigo do campo do requisitante; o vendedor vem em "vendedor_pedido"
+                    "VENDEDOR": p.get('vendedor_pedido', ''),
                     "REQUISITANTE ": p.get('vendedor', ''),
                     "EMAIL REQUSITAN": em_str
                 }
