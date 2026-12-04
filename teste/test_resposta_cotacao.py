@@ -489,7 +489,7 @@ class RespostaUnificadaCoupaValeTest(unittest.TestCase):
             def send_keys(self, v):
                 v_str = str(v)
                 if (
-                    self.nome_campo in ('NCM', 'ORIGEM', 'COFINS', 'PIS', 'IPI', 'ISS', 'ICMS_ST', 'ICMS', 'PRAZO', 'PRECO')
+                    self.nome_campo in ('NCM', 'ORIGEM', 'COFINS', 'PIS', 'IPI', 'ISS', 'ICMS_ST', 'ICMS', 'PRAZO', 'PRECO', 'PRECO_LIQUIDO')
                     and v_str.strip()
                     and v_str not in ('\ue004', '\ue015', '\ue007', '\ue009', '\ue003', 'a')
                 ):
@@ -539,8 +539,12 @@ class RespostaUnificadaCoupaValeTest(unittest.TestCase):
                     'prazo': InputValeMetais('PRAZO', 'input.s-lead_time_input', cls='s-numberInput s-lead_time_input'),
                     'preco': InputValeMetais('PRECO', 'input.s-price_amount_input', cls='s-moneyInput s-price_amount_input'),
                 }
-                # Simula valor residual em Preço Líquido (s-custom_field_1) que deve ser limpo e nunca preenchido
+                # Valor antigo em Preço Líquido (s-custom_field_1): o robô troca pelo mesmo valor do preço
                 self.campos['preco_liquido'].valor = '2'
+                # O robô acha o Preço Líquido pelo rótulo (label for=...), não pelo custom_field_N
+                self.rotulo_liquido = SimpleNamespace(
+                    get_attribute=lambda a: {'textContent': '*Preço Líquido', 'for': 'custom_field_1_17'}.get(a, ''),
+                    find_elements=lambda by, v: [])
 
             def find_element(self, by, value):
                 if 's-lead_time_input' in value:
@@ -550,6 +554,10 @@ class RespostaUnificadaCoupaValeTest(unittest.TestCase):
                 return InputValeMetais('OUTRO', value)
 
             def find_elements(self, by, value):
+                if value == 'label':
+                    return [self.rotulo_liquido]
+                if value == ".//input[@id='custom_field_1_17']":
+                    return [self.campos['preco_liquido']]
                 if value == 'input.s-custom_field_1':
                     return [self.campos['preco_liquido']]
                 if value in ('input.ComboBox__input.s-custom_field_8', 'input.s-custom_field_8'):
@@ -648,12 +656,13 @@ class RespostaUnificadaCoupaValeTest(unittest.TestCase):
                 ('ICMS', 'input.s-custom_field_3', '18'),
                 ('PRAZO', 'input.s-lead_time_input', '12'),
                 ('PRECO', 'input.s-price_amount_input', '250,00'),
+                ('PRECO_LIQUIDO', 'input.s-custom_field_1', '250,00'),
             ],
-            'Para o Vale Metais, deve preencher na ordem: NCM -> ORIGEM -> COFINS -> PIS -> IPI -> ISS -> ICMS ST -> ICMS -> PRAZO -> PREÇO'
+            'Para o Vale Metais, deve preencher na ordem: NCM -> ORIGEM -> COFINS -> PIS -> IPI -> ISS -> ICMS ST -> ICMS -> PRAZO -> PREÇO -> PREÇO LÍQUIDO'
         )
         self.assertIn('84818099 - Outras torneiras e válvulas', opcoes_clicadas)
         self.assertIn('0 - Nacional, exceto as indicadas nos códigos 3, 4, 5 e 8', opcoes_clicadas)
-        self.assertEqual(bot.driver.linhas[0].campos['preco_liquido'].valor, '')
+        self.assertEqual(bot.driver.linhas[0].campos['preco_liquido'].valor, '250,00')   # Preço Líquido = preço
 
         # Valida também que _inspecionar_campos_linha reconhece todos os 10 campos do Vale Metais preenchidos
         inspecao = bot._inspecionar_campos_linha(
@@ -666,7 +675,7 @@ class RespostaUnificadaCoupaValeTest(unittest.TestCase):
         )
         self.assertEqual(
             list(inspecao.keys()),
-            ['NCM', 'Origem', 'COFINS (%)', 'PIS (%)', 'IPI (%)', 'ISS (%)', 'ICMS ST (%)', 'ICMS (%)', 'Prazo', 'Preço']
+            ['NCM', 'Origem', 'COFINS (%)', 'PIS (%)', 'IPI (%)', 'ISS (%)', 'ICMS ST (%)', 'ICMS (%)', 'Prazo', 'Preço', 'Preço Líquido']
         )
         for nome_c, info_c in inspecao.items():
             self.assertFalse(info_c['vazio'], f'Campo {nome_c} do Vale Metais deveria constar como preenchido')

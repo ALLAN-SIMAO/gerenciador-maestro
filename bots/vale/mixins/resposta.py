@@ -53,7 +53,7 @@ if not logger.handlers:
 class RespostaMixin:
     # Mapa dos campos da linha do item no Vale Base Metals (conferido no portal em 10/11/2026, evento 59642):
     #   s-price_amount_input  *Preço por unidade        s-lead_time_input  *Tempo de espera (dias)
-    #   s-price_currency_input *Moeda (já vem BRL)      s-custom_field_1    Preço líquido (NÃO preencher)
+    #   s-price_currency_input *Moeda (já vem BRL)      s-custom_field_1    Preço líquido (= preço por unidade)
     #   s-custom_field_2       ISS %                    s-custom_field_3    ICMS %
     #   s-custom_field_4       ICMS ST%                 s-custom_field_5   *IPI %
     #   s-custom_field_6       PIS %                    s-custom_field_7    COFINS %
@@ -104,6 +104,29 @@ class RespostaMixin:
         if na is not None and nb is not None:
             return abs(na - nb) < 1e-9
         return a.lower() == b.lower()
+
+    def _input_preco_liquido(self, linha):
+        """Campo 'Preço Líquido' da linha (recebe o mesmo valor do Preço por unidade), achado pelo rótulo:
+        o custom_field_N dele muda de um perfil para outro (custom_field_1 no Vale Base Metals de nov/2026,
+        custom_field_2 em dez/2026). None se a linha não tiver o campo."""
+        import unicodedata
+        try:
+            for rotulo in linha.find_elements(By.TAG_NAME, "label"):
+                texto = unicodedata.normalize("NFKD", str(rotulo.get_attribute("textContent") or ""))
+                texto = re.sub(r"\s+", " ", texto.encode("ascii", "ignore").decode()).upper()
+                if "PRECO LIQUIDO" not in texto:
+                    continue
+                alvo = str(rotulo.get_attribute("for") or "").strip()
+                if alvo and re.fullmatch(r"[\w\-]+", alvo):
+                    inputs = linha.find_elements(By.XPATH, f".//input[@id='{alvo}']")
+                    if inputs:
+                        return inputs[0]
+                inputs = rotulo.find_elements(By.XPATH, "following-sibling::*//input | following-sibling::input")
+                if inputs:
+                    return inputs[0]
+        except Exception:
+            pass
+        return None
 
     def _preencher_campo_texto_verificado(self, el, valor, nome_log, tentativas_js=2):
         """
@@ -1156,6 +1179,25 @@ class RespostaMixin:
         except Exception:
             pass
 
+        # Preço Líquido (pelo rótulo): mesmo valor do preço. Se o custom_field dele coincidir com o de um imposto
+        # fixo (ISS em custom_field_2, por exemplo), o imposto sai da conferência para não escrever 0 no preço.
+        try:
+            inp_liq = self._input_preco_liquido(linha)
+            if inp_liq is not None:
+                for nome in [n for n, info in resultado.items() if info.get('elemento') == inp_liq]:
+                    resultado.pop(nome, None)
+                val = self._obter_valor_input(inp_liq)
+                resultado['Preço Líquido'] = {
+                    'nome': 'Preço Líquido',
+                    'elemento': inp_liq,
+                    'vazio': (val == ""),
+                    'invalido_portal': self._campo_tem_erro_portal(inp_liq),
+                    'valor_atual': val,
+                    'valor_alvo': preco_alvo,
+                    'tipo': 'cf'
+                }
+        except Exception:
+            pass
         return resultado
 
     def _selecionar_origem_dropdown(self, linha, inp_origem, origem_atual):
@@ -2559,8 +2601,13 @@ class RespostaMixin:
                         
                         try:
                             # Função interna reescrita para evitar bloqueio por Rate Limit (Bombardeio AJAX)
+                            inp_preco_liquido = self._input_preco_liquido(linha)
+
                             def preencher_cf(seletor, valor_fixo, nome_log):
                                 cfs = linha.find_elements(By.CSS_SELECTOR, seletor)
+                                if cfs and inp_preco_liquido is not None and cfs[0] == inp_preco_liquido:
+                                    logger.info(f"      ↪️ {nome_log} ({seletor}) é o Preço Líquido nesta linha: não recebe imposto.")
+                                    return
                                 if cfs:
                                     # Preenche e lê de volta; insiste via setter nativo se o valor não ficou
                                     if self._preencher_campo_texto_verificado(cfs[0], valor_fixo, nome_log):
@@ -2578,24 +2625,6 @@ class RespostaMixin:
 
                             if eh_vale_metais:
                                 logger.info(f"      [VALE METAIS] Preenchendo campos do Item {idx+1} na sequência: NCM -> ORIGEM -> COFINS -> IPI -> ICMS -> PRAZO -> PREÇO POR UNIDADE...")
-                                # 0. No Vale Base Metals, s-custom_field_1 é 'Preço Líquido' e NÃO deve ser preenchido.
-                                # Se houver algum valor residual nele, limpa o campo.
-                                try:
-                                    cf1_preco_liq = linha.find_elements(By.CSS_SELECTOR, "input.s-custom_field_1")
-                                    if cf1_preco_liq:
-                                        val_cf1 = self._obter_valor_input(cf1_preco_liq[0])
-                                        if val_cf1:
-                                            cf1_preco_liq[0].clear()
-                                            self.driver.execute_script("""
-                                                arguments[0].value = '';
-                                                arguments[0].dispatchEvent(new Event('input', { bubbles: true }));
-                                                arguments[0].dispatchEvent(new Event('change', { bubbles: true }));
-                                                arguments[0].dispatchEvent(new Event('blur', { bubbles: true }));
-                                            """, cf1_preco_liq[0])
-                                            logger.info("      🧹 Campo Preço Líquido (s-custom_field_1) limpo no Vale Metais.")
-                                except Exception:
-                                    pass
-
                                 # 1. NCM (ComboBox - custom_field_8)
                                 if ncm_atual:
                                     ncm_input = linha.find_elements(By.CSS_SELECTOR, "input.ComboBox__input.s-custom_field_8") or linha.find_elements(By.CSS_SELECTOR, "input.s-custom_field_8")
@@ -2688,6 +2717,12 @@ class RespostaMixin:
                                     """, input_preco, preco_atual)
                                 logger.info(f"      ✅ Preço {preco_atual} inserido.")
                                 time.sleep(1.5) # Freio após injetar o Preço
+                                # Preço Líquido (só existe em alguns eventos): o mesmo valor do preço
+                                inp_liq = self._input_preco_liquido(linha)
+                                if inp_liq is not None and preco_atual:
+                                    if self._preencher_campo_texto_verificado(inp_liq, preco_atual, "Preço Líquido"):
+                                        logger.info(f"      ✅ Preço Líquido {preco_atual} inserido.")
+                                    time.sleep(1.0)
                             except Exception as e:
                                 falhas.append(f"item {idx+1} (preço)")
                                 m_prc = "Valor errado" if preco_atual else "Faltou o valor"
