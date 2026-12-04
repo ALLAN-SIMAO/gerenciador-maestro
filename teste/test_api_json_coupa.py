@@ -162,7 +162,16 @@ class ItensDoEvento(unittest.TestCase):
             'texto_item': '* KIT CAIXA DE SOM JBL COM 2 MICROFONES',
             'texto_compra': 'PT ||  APARELHOS ELETRICOS DE AMPLIFICACAO DE SOM;',
             'frete': 'EXW',
+            'cnpj_entrega': '33592510010117',
         }])
+
+    def test_cnpj_do_endereco(self):
+        self.assertEqual(api_json.cnpj_do_endereco('1123<br>Praia do Leste S/N<br>33592510005547<br>23860-000 Mangaratiba RJ'),
+                         '33592510005547')
+        self.assertEqual(api_json.cnpj_do_endereco('Acampamento 3 Alfa S/N<br>33931478/0002-75<br>68514-971 Marabá PA'),
+                         '33931478000275')
+        self.assertEqual(api_json.cnpj_do_endereco('Rua X 100<br>23860-000 Mangaratiba RJ<br>Código de localização: 1123'), '')
+        self.assertEqual(api_json.cnpj_do_endereco(None), '')
 
     def test_descricao_propria_tem_prioridade(self):
         item = api_json.item_da_linha(atributos(extended_description={'value': 'NOTEBOOK 14 POL'}), 1)

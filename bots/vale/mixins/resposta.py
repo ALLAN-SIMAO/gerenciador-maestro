@@ -1269,6 +1269,45 @@ class RespostaMixin:
         except Exception as e_ori:
             logger.warning(f"      ⚠️ Erro ao selecionar dropdown de origem: {e_ori}")
 
+    def _texto_produto_linha(self, linha):
+        """Texto do item na linha do Coupa (título + descrição), para o Claude sugerir NCM/Origem/ICMS."""
+        partes = []
+        for seletor in ("div.s-description p.s-textField", "div.s-description",
+                        ".s-datatable-cell-description", "[class*='description']"):
+            try:
+                for el in linha.find_elements(By.CSS_SELECTOR, seletor):
+                    t = (el.text or "").strip()
+                    if t and t not in partes:
+                        partes.append(t)
+            except Exception:
+                pass
+            if partes:
+                break
+        if not partes:
+            try:
+                partes.append((linha.text or "").strip())
+            except Exception:
+                pass
+        return " | ".join(partes)[:800]
+
+    def _completar_fiscal_item(self, linha, idx, lista_ncms, lista_origens, lista_icms):
+        """Só mexe em campo vazio; erro aqui nunca para a resposta."""
+        try:
+            from nucleo import completar_fiscal
+            if not completar_fiscal.ligado():
+                return []
+            g = lambda lst: lst[idx] if idx < len(lst) else ""
+            if not completar_fiscal.faltando(g(lista_ncms), g(lista_origens), g(lista_icms)):
+                return []
+            produto = self._texto_produto_linha(linha)
+            if not produto:
+                logger.warning(f"      ⚠️ Item {idx+1}: sem texto do produto na linha; NCM/Origem/ICMS seguem vazios.")
+                return []
+            return completar_fiscal.completar_item(idx, produto, lista_ncms, lista_origens, lista_icms)
+        except Exception as e:
+            logger.warning(f"      ⚠️ Item {idx+1}: falha ao completar NCM/Origem/ICMS com o Claude: {e}")
+            return []
+
     def _formatar_ncm(self, ncm_bruto):
         """
         Formata o NCM colocando ponto nos dois últimos pares de dois dígitos:
@@ -2302,9 +2341,9 @@ class RespostaMixin:
         evento = str(dados.get('evento', '')).strip()
         lista_precos = dados.get('precos', [])
         lista_prazos = dados.get('prazos', [])
-        lista_ncms = dados.get('ncms', [])
-        lista_origens = dados.get('origens', [])
-        lista_icms = dados.get('icms', [])
+        lista_ncms = list(dados.get('ncms') or [])   # cópia: o Claude pode completar vazios
+        lista_origens = list(dados.get('origens') or [])   # cópia: o Claude pode completar vazios
+        lista_icms = list(dados.get('icms') or [])   # cópia: o Claude pode completar vazios
         itens = dados.get('itens', lista_precos or [])
         datasheet_por_linha = bool(dados.get('datasheet_por_linha', False))
         raw_ds_por_item = dados.get('datasheets_por_item', []) or []
@@ -2531,6 +2570,8 @@ class RespostaMixin:
                                     logger.warning(f"      ⚠️ Campo {nome_log} ({seletor}) não encontrado na linha do Vale Base Metais.")
 
                             eh_vale_metais = self._eh_linha_vale_metais(linha, self._cliente_evento_atual)
+                            # NCM / Origem / ICMS vazios na grade: o Claude sugere pelo texto do item
+                            self._completar_fiscal_item(linha, idx, lista_ncms, lista_origens, lista_icms)
                             ncm_atual = self._formatar_ncm(lista_ncms[idx]) if idx < len(lista_ncms) else ""
                             origem_atual = str(lista_origens[idx]).strip() if idx < len(lista_origens) else ""
                             icms_atual = str(lista_icms[idx]).strip() if idx < len(lista_icms) else ""

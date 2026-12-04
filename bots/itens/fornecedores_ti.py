@@ -512,6 +512,34 @@ def recomendar_linha_cotacao(linha: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [{"item": x["item"], **x["onde_encontrar_info"]} for x in saida]
 
 
+# Minhas Cotações pede o mapa a cada entrada na tela; recalcular ~1.800 cotações levava ~6 s por pedido.
+# O resultado de uma linha só depende de ITEM/MARCAS/MODELOS e da configuração (mtime), então fica guardado.
+_CACHE_LINHAS: Dict[Tuple[Any, ...], List[Dict[str, Any]]] = {}
+_LIMITE_CACHE_LINHAS = 50000
+
+
+def _chave_linha(linha: Dict[str, Any]) -> Tuple[Any, ...]:
+    carregar_config()   # garante o mtime atual: mudou a configuração, muda a chave
+    return (_ESTADO.get("mtime"),
+            str(linha.get("ITEM") or linha.get("ITENS") or linha.get("DESCRICAO") or ""),
+            str(linha.get("MARCAS ") or linha.get("MARCAS") or linha.get("MARCA") or ""),
+            str(linha.get("MODELOS") or linha.get("MODELO") or ""))
+
+
+def recomendar_linha_com_cache(linha: Dict[str, Any]) -> List[Dict[str, Any]]:
+    chave = _chave_linha(linha)
+    with _TRAVA:
+        guardado = _CACHE_LINHAS.get(chave)
+    if guardado is None:
+        guardado = recomendar_linha_cotacao(linha)
+        with _TRAVA:
+            if len(_CACHE_LINHAS) >= _LIMITE_CACHE_LINHAS:
+                _CACHE_LINHAS.clear()
+            _CACHE_LINHAS[chave] = guardado
+    # cópia rasa por item: quem recebe pode mexer na lista sem estragar o que está guardado
+    return [dict(r) for r in guardado]
+
+
 def mapa_onde_encontrar(cotacoes: List[Dict[str, Any]], numeros: Optional[set] = None) -> Dict[str, List[Dict[str, Any]]]:
     """{número da cotação: [recomendações por item]} só para as cotações pedidas (Coupa/Vale)."""
     mapa: Dict[str, List[Dict[str, Any]]] = {}
@@ -520,7 +548,7 @@ def mapa_onde_encontrar(cotacoes: List[Dict[str, Any]], numeros: Optional[set] =
         if not numero or (numeros is not None and numero not in numeros) or numero in mapa:
             continue
         try:
-            recs = recomendar_linha_cotacao(linha)
+            recs = recomendar_linha_com_cache(linha)
         except Exception as e:  # nunca derruba o envio da planilha
             logger.warning(f"   ⚠️ ONDE ENCONTRAR? falhou na cotação {numero}: {e}")
             continue

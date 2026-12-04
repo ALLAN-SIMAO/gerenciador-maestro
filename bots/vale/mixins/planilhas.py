@@ -41,6 +41,7 @@ from docx import Document
 from docx.shared import Pt, RGBColor, Cm
 
 from bots.avisos import vencimento_alterado
+from bots.itens import extras_cotacao
 
 import base64
 
@@ -480,6 +481,7 @@ class PlanilhasMixin:
                 vals = [ev['numero_evento'], ev['data_vencimento'].split(' - ')[0], "\n".join(d_agg), "\n".join(q_agg), self._localidade_com_frete(loc_str, ev.get('tipo_frete', '')), vendedor_str, "\n".join(mo_agg), "\n".join(ma_agg), st]
                 linhas_inserir.append(vals)
                 extras_linhas.append(vencimento_alterado.extras_json(ev))
+                extras_linhas[-1].update(extras_cotacao.extras_json(ev))   # CNPJ ENTREGA e DESCRIÇÕES
             
                 cnt += 1
         

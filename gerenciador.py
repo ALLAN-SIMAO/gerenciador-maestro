@@ -2218,10 +2218,48 @@ def admin_alterar_vendedor_usuario(dados):
         logger.error(f"Erro ao alterar vendedor de {email}: {e}")
         sio.emit('admin_resposta_vendedor', {'sucesso': False, 'erro': 'Erro ao salvar o banco de usuários.', 'clientId': client_id})
 
+_ONDE_ENCONTRAR_AQUECIDO = threading.Event()
+
+def _aquecer_onde_encontrar():
+    """Calcula o ONDE ENCONTRAR? de todas as cotações Coupa/Vale uma vez, em segundo plano, logo que o
+    gerenciador conecta. Sem isso a primeira entrada em Minhas Cotações esperava ~6 s por esse cálculo;
+    depois o cache de fornecedores_ti responde na hora e só calcula linhas novas ou alteradas."""
+    if _ONDE_ENCONTRAR_AQUECIDO.is_set():
+        return
+    _ONDE_ENCONTRAR_AQUECIDO.set()
+    def job():
+        try:
+            inicio = time.time()
+            from nucleo.planilha_manager import planilha_manager
+            from bots.itens.fornecedores_ti import mapa_onde_encontrar
+            planilha_manager.iniciar()
+            cotacoes = planilha_manager.cotacoes.get("COTAÇÃO", [])
+            numeros = set()
+            for caminho in (CONFIG_GLOBAL.get("caminho_database_coupa") or os.path.join(ambiente.pasta_database(), "eventos.jsonl"),
+                            CONFIG_GLOBAL.get("caminho_database_vale") or os.path.join(ambiente.pasta_database(), "eventos_nimbi.jsonl")):
+                if caminho and os.path.exists(caminho):
+                    with open(caminho, 'r', encoding='utf-8') as f:
+                        for linha in f:
+                            if not linha.strip():
+                                continue
+                            try:
+                                d = json.loads(linha)
+                            except Exception:
+                                continue
+                            chave = str(d.get('titulo') or d.get('numero') or d.get('num') or '').strip()
+                            if chave:
+                                numeros.add(chave)
+            mapa = mapa_onde_encontrar(cotacoes, numeros)
+            logger.info(f"ONDE ENCONTRAR? pré-calculado: {len(mapa)} cotações em {time.time() - inicio:.1f}s")
+        except Exception:
+            logger.exception("ONDE ENCONTRAR? não pré-calculado (será calculado no primeiro pedido)")
+    threading.Thread(target=job, name='aquecer_onde_encontrar', daemon=True).start()
+
 @sio.on('connect')
 def connect():
     logger.info("?? Conectado!")
     sio.emit('sou_o_robo')
+    _aquecer_onde_encontrar()
 
 @sio.on('gerar_dav')
 def gerar_dav(dados):
