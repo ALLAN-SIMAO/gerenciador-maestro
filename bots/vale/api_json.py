@@ -194,6 +194,12 @@ def local_do_endereco(endereco):
     return re.sub(r'\s+', ' ', texto).strip() or 'N/A'
 
 
+def cnpj_do_endereco(endereco):
+    """CNPJ do endereço de entrega, só os 14 dígitos ('33592510005547' ou '33931478/0002-75'); '' se não houver."""
+    m = re.search(r'(?<!\d)(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?!\d)', _texto(endereco))
+    return re.sub(r'\D', '', m.group(1)) if m else ''
+
+
 def _textos_da_requisicao(atributos):
     """(texto do item, texto de compra) pelos nomes dos campos: a coluna (custom_field_N) pode mudar."""
     campos = atributos.get('request_line_custom_fields') or {}
@@ -221,6 +227,7 @@ def item_da_linha(atributos, item_num, filtrar_desc=lambda t: t):
         'texto_item': texto_item if _valido(texto_item) else '',
         'texto_compra': texto_compra if _valido(texto_compra) else '',
         'frete': frete if frete.lower() not in VAZIOS else '',
+        'cnpj_entrega': cnpj_do_endereco(_valor(atributos, 'ship_to_address', 'address')),
     }
 
 

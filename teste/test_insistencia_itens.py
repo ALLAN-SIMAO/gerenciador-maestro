@@ -142,7 +142,8 @@ class InsistenciaItensTest(unittest.TestCase):
                 item, robo, relogio = self.extrair(arquivos, linha)
                 self.assertEqual(item, {
                     "item_num": 1, "titulo": "MOTOBOMBA", "descricao": "PT || BOMBA CENTRIFUGA 10CV", "quantidade": "10 UN",
-                    "local_entrega": "ITABIRA - MG", "texto_item": "", "texto_compra": "PT || BOMBA CENTRIFUGA 10CV", "frete": "EXW"})
+                    "local_entrega": "ITABIRA - MG", "texto_item": "", "texto_compra": "PT || BOMBA CENTRIFUGA 10CV", "frete": "EXW",
+                    "cnpj_entrega": ""})
                 self.assertEqual(linha.cliques, 1)
                 self.assertEqual(relogio.esperas, [0.3])
                 self.assertEqual(robo.driver.scripts, [])

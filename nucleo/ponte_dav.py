@@ -134,6 +134,21 @@ def gerar_dav(dados: dict, emitir: Callable, http=None,
         _status(emitir, evento, "erro", "A Planilha Base chegou corrompida. Anexe de novo.")
         return None
 
+    # Cliente vazio na Planilha Base: usa o CNPJ que o robô salvou na cotação (nucleo/cliente_dav.py)
+    from nucleo import cliente_dav
+    conteudo, cnpj_usado, sem_cliente = cliente_dav.completar_cliente(conteudo, evento)
+    if sem_cliente:
+        _status(emitir, evento, "erro", cliente_dav.SEM_CLIENTE)
+        return None
+    if cnpj_usado:
+        _status(emitir, evento, "gerando", "Cliente vazio na planilha: usando o CNPJ {} salvo na cotação.".format(cnpj_usado))
+
+    # NCM / Origem / ICMS % vazios na aba ORÇAMENTO: o Claude sugere antes do Cotafrete ler
+    from nucleo import completar_fiscal
+    if completar_fiscal.ligado():
+        _status(emitir, evento, "gerando", "Conferindo NCM, Origem e ICMS da Planilha Base...")
+        conteudo, _ = completar_fiscal.completar_planilha(conteudo)
+
     _status(emitir, evento, "gerando", "Enviando a Planilha Base ao Cotafrete...")
     try:
         resp = http.post(url + "/api/dav", headers=_cabecalho(), timeout=TIMEOUT_S,

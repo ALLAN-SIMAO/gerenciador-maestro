@@ -106,6 +106,7 @@ class LayoutRotulosTest(unittest.TestCase):
         self.assertNotIn('EN ||', c['texto_compra'])
         self.assertEqual(c['qtd'], '10 Piece | pecas')
         self.assertEqual(c['loc'], 'Marabá PA')
+        self.assertEqual(c['cnpj'], '33931478000275')
 
     def test_item_text_nenhum_usa_material_purchase_text(self):   # padrão do evento 62324
         c = self.ler(linha_html('Nenhum', COMPRA_62698))
@@ -115,6 +116,16 @@ class LayoutRotulosTest(unittest.TestCase):
     def test_fabricante_preenchido_nao_vira_descricao(self):
         c = self.ler(linha_html(ITEM_TEXT_62698, COMPRA_62698, fabricante='PLAXMETAL'))
         self.assertEqual(c['desc'], ITEM_TEXT_62698)
+
+    def test_cnpj_sem_mascara_no_endereco(self):   # endereço de Mangaratiba (Guaíba)
+        html = linha_html(ITEM_TEXT_62698, COMPRA_62698).replace(
+            '4127<br>4127 | Salobo - Marabá:MPL:1064<br>Acampamento 3 Alfa S/N<br>33931478/0002-75<br>68514-971 Marabá PA<br>'
+            'Brasil<br>Código de localização: 4127',
+            '1123<br>1123 | Guaíba:PRT:1001               <br>Praia do Leste S/N            <br>33592510005547<br>'
+            '23860-000 Mangaratiba               RJ   <br>Brasil<br>Código de localização: 1123')
+        c = self.ler(html)
+        self.assertEqual(c['cnpj'], '33592510005547')
+        self.assertEqual(c['loc'], 'Mangaratiba RJ')
 
     def test_sem_textos_descricao_vazia(self):
         c = self.ler(linha_html('Nenhum', 'Nenhum'))

@@ -133,6 +133,14 @@ class TestPonteDav(unittest.TestCase):
         self.assertEqual(self.status()[-1]["mensagem"], ponte_dav.SEM_TOKEN)
         self.assertEqual(http.pedidos, [])
 
+    def test_planilha_e_evento_sem_cliente_avisa_sem_chamar_o_cotafrete(self):
+        http = Http(Resp(201, corpo("conferindo")))
+        with mock.patch("nucleo.cliente_dav.completar_cliente", return_value=(b"xlsx", None, True)):
+            self.assertIsNone(self.rodar(http))
+        self.assertEqual(self.status()[-1]["estado"], "erro")
+        self.assertIn("sem o Cliente", self.status()[-1]["mensagem"])
+        self.assertEqual(http.pedidos, [])
+
     def test_sem_planilha(self):
         dados = dict(DADOS, planilha=None)
         ponte_dav.gerar_dav(dados, self.emitir, http=Http(None))

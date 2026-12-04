@@ -457,6 +457,14 @@ class ExtracaoMixin:
                     loc = re.sub(r'\s+', ' ', address_box.text)
             except: pass
             
+        # CNPJ do endereço de entrega (ex.: '33592510005547' ou '33931478/0002-75'), só os 14 dígitos
+        cnpj = ""
+        try:
+            caixa_end = l.find_element(By.CSS_SELECTOR, "p.s-itemsAndServicesAddressLine, div.addressLines")
+            m_cnpj = re.search(r'(?<!\d)(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?!\d)', caixa_end.text or "")
+            if m_cnpj: cnpj = re.sub(r'\D', '', m_cnpj.group(1))
+        except: pass
+
         # Novas extrações solicitadas
         texto_item_extra = self._texto_por_rotulo(l, "Texto do item", "Item Text")
 
@@ -464,7 +472,7 @@ class ExtracaoMixin:
         txt_tc = self._filter_desc(self._texto_por_rotulo(l, "Texto de compra", "Material Purchase Text"))
         if self._texto_valido(txt_tc):
             texto_compra_extra = txt_tc
-        return {"tit": tit, "desc": desc, "qtd": qtd, "loc": loc, "texto_item": texto_item_extra, "texto_compra": texto_compra_extra, "frete": self._ler_frete_linha(l)}
+        return {"tit": tit, "desc": desc, "qtd": qtd, "loc": loc, "texto_item": texto_item_extra, "texto_compra": texto_compra_extra, "frete": self._ler_frete_linha(l), "cnpj": cnpj}
 
     def _extrair_itens_linhas(self, linhas):
         itens = []
@@ -474,7 +482,7 @@ class ExtracaoMixin:
             # Insistência inteligente: o Local de Entrega só aparece com o item expandido (a quantidade aparece
             # mesmo fechado). Sem local = não expandiu, clica de novo; com local e sem textos = já está aberto,
             # só relê (um novo clique fecharia o item).
-            campos = {"tit": "Item", "desc": "", "qtd": "0", "loc": "N/A", "texto_item": "", "texto_compra": "", "frete": ""}
+            campos = {"tit": "Item", "desc": "", "qtd": "0", "loc": "N/A", "texto_item": "", "texto_compra": "", "frete": "", "cnpj": ""}
             item_expandido = False
             tem_texto_descritivo = False
             for tentativa in range(MAX_TENTATIVAS):
@@ -520,6 +528,7 @@ class ExtracaoMixin:
                 item_expandido = bool(loc_lido.strip()) and loc_lido != "N/A"
                 if item_expandido: campos["loc"] = loc_lido
                 if leitura.get("frete"): campos["frete"] = leitura["frete"]
+                if leitura.get("cnpj"): campos["cnpj"] = leitura["cnpj"]
 
                 tem_texto_descritivo = any(self._texto_valido(campos[c]) for c in ("desc", "texto_item", "texto_compra"))
                 if item_expandido and tem_texto_descritivo:
@@ -535,7 +544,7 @@ class ExtracaoMixin:
                 desc = texto_compra_extra or texto_item_extra
 
             logger.info(f"       Item {i+1}: {tit[:20]}... | Qtd: {qtd} | Local: {loc[:30]}...")
-            itens.append({"item_num": i+1, "titulo": tit, "descricao": desc, "quantidade": qtd, "local_entrega": loc, "texto_item": texto_item_extra, "texto_compra": texto_compra_extra, "frete": campos["frete"]})
+            itens.append({"item_num": i+1, "titulo": tit, "descricao": desc, "quantidade": qtd, "local_entrega": loc, "texto_item": texto_item_extra, "texto_compra": texto_compra_extra, "frete": campos["frete"], "cnpj_entrega": campos["cnpj"]})
         return itens, tem_anexo_geral
 
     def extrair_dados_do_evento(self, url: str, num: str, ja_respondido: bool = False, is_negotiation: bool = False, re_extrair: bool = False, venc_tabela: str = ""):
